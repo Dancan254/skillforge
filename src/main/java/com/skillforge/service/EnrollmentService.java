@@ -1,150 +1,149 @@
 package com.skillforge.service;
 
 import com.skillforge.model.Enrollment;
+import com.skillforge.model.EnrollmentStatus;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Manages enrollment operations using arrays.
+ * Manages enrollment operations using ArrayList.
  *
- * Month 1: Learning array manipulation with more complex queries.
- * In Month 2, we'll improve this with Collections.
+ * Month 2 Improvements:
+ * - Replaced arrays with ArrayList
+ * - Uses Java Collections Framework
+ * - Uses Optional for null-safe returns
+ * - Uses Stream API for filtering
+ * - Works with EnrollmentStatus enum
  */
 public class EnrollmentService {
 
-    private Enrollment[] enrollments;
-    private int count;
+    private final List<Enrollment> enrollments;
     private int nextId;
 
-    private static final int INITIAL_CAPACITY = 20;
-
     public EnrollmentService() {
-        this.enrollments = new Enrollment[INITIAL_CAPACITY];
-        this.count = 0;
+        this.enrollments = new ArrayList<>();
         this.nextId = 1;
     }
 
     /**
      * Enrolls a user in a course.
-     * Returns null if the user is already enrolled in the course.
+     * Returns null if the user is already enrolled in the course (and not cancelled).
      */
     public Enrollment enrollUser(int userId, int courseId) {
-        // Check if already enrolled
         if (isEnrolled(userId, courseId)) {
             return null;
         }
 
-        if (count >= enrollments.length) {
-            resizeArray();
-        }
-
         Enrollment enrollment = new Enrollment(nextId, userId, courseId);
-        enrollments[count] = enrollment;
-        count++;
+        enrollments.add(enrollment);
         nextId++;
 
         return enrollment;
     }
 
     /**
-     * Checks if a user is enrolled in a specific course.
+     * Checks if a user is actively enrolled in a specific course.
      */
     public boolean isEnrolled(int userId, int courseId) {
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getUserId() == userId
-                    && enrollments[i].getCourseId() == courseId
-                    && !enrollments[i].getStatus().equals(Enrollment.STATUS_CANCELLED)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void resizeArray() {
-        int newCapacity = enrollments.length * 2;
-        Enrollment[] newArray = new Enrollment[newCapacity];
-
-        for (int i = 0; i < count; i++) {
-            newArray[i] = enrollments[i];
-        }
-
-        enrollments = newArray;
-        System.out.println("(Enrollment array resized to " + newCapacity + " slots)");
+        return enrollments.stream()
+                .anyMatch(e -> e.getUserId() == userId
+                        && e.getCourseId() == courseId
+                        && !e.isCancelled());
     }
 
     /**
-     * Returns all enrollments.
+     * Returns all enrollments as a List.
      */
-    public Enrollment[] getAllEnrollments() {
-        Enrollment[] result = new Enrollment[count];
-        for (int i = 0; i < count; i++) {
-            result[i] = enrollments[i];
-        }
-        return result;
+    public List<Enrollment> getAllEnrollments() {
+        return new ArrayList<>(enrollments);
+    }
+
+    /**
+     * Returns only active enrollments.
+     */
+    public List<Enrollment> getActiveEnrollments() {
+        return enrollments.stream()
+                .filter(Enrollment::isActive)
+                .collect(Collectors.toList());
     }
 
     /**
      * Finds an enrollment by ID.
      */
+    public Optional<Enrollment> findByIdOptional(int id) {
+        return enrollments.stream()
+                .filter(e -> e.getId() == id)
+                .findFirst();
+    }
+
+    /**
+     * Finds an enrollment by ID (returns null if not found - for backward compatibility).
+     */
     public Enrollment findById(int id) {
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getId() == id) {
-                return enrollments[i];
-            }
-        }
-        return null;
+        return findByIdOptional(id).orElse(null);
     }
 
     /**
      * Finds all enrollments for a specific user.
      */
-    public Enrollment[] findByUserId(int userId) {
-        int matchCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getUserId() == userId) {
-                matchCount++;
-            }
-        }
+    public List<Enrollment> findByUserId(int userId) {
+        return enrollments.stream()
+                .filter(e -> e.getUserId() == userId)
+                .collect(Collectors.toList());
+    }
 
-        Enrollment[] result = new Enrollment[matchCount];
-        int index = 0;
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getUserId() == userId) {
-                result[index] = enrollments[i];
-                index++;
-            }
-        }
-
-        return result;
+    /**
+     * Finds active enrollments for a specific user.
+     */
+    public List<Enrollment> findActiveByUserId(int userId) {
+        return enrollments.stream()
+                .filter(e -> e.getUserId() == userId && e.isActive())
+                .collect(Collectors.toList());
     }
 
     /**
      * Finds all enrollments for a specific course.
      */
-    public Enrollment[] findByCourseId(int courseId) {
-        int matchCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getCourseId() == courseId) {
-                matchCount++;
-            }
-        }
+    public List<Enrollment> findByCourseId(int courseId) {
+        return enrollments.stream()
+                .filter(e -> e.getCourseId() == courseId)
+                .collect(Collectors.toList());
+    }
 
-        Enrollment[] result = new Enrollment[matchCount];
-        int index = 0;
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getCourseId() == courseId) {
-                result[index] = enrollments[i];
-                index++;
-            }
-        }
+    /**
+     * Finds active enrollments for a specific course.
+     */
+    public List<Enrollment> findActiveByCourseId(int courseId) {
+        return enrollments.stream()
+                .filter(e -> e.getCourseId() == courseId && e.isActive())
+                .collect(Collectors.toList());
+    }
 
-        return result;
+    /**
+     * Finds enrollments by status.
+     */
+    public List<Enrollment> findByStatus(EnrollmentStatus status) {
+        return enrollments.stream()
+                .filter(e -> e.getStatus() == status)
+                .collect(Collectors.toList());
     }
 
     /**
      * Updates progress for an enrollment.
      */
     public boolean updateProgress(int enrollmentId, int progressPercent) {
-        Enrollment enrollment = findById(enrollmentId);
-        if (enrollment == null) {
+        Optional<Enrollment> enrollmentOpt = findByIdOptional(enrollmentId);
+
+        if (enrollmentOpt.isEmpty()) {
+            return false;
+        }
+
+        Enrollment enrollment = enrollmentOpt.get();
+
+        if (!enrollment.canUpdateProgress()) {
             return false;
         }
 
@@ -156,12 +155,19 @@ public class EnrollmentService {
      * Cancels an enrollment.
      */
     public boolean cancelEnrollment(int enrollmentId) {
-        Enrollment enrollment = findById(enrollmentId);
-        if (enrollment == null) {
+        Optional<Enrollment> enrollmentOpt = findByIdOptional(enrollmentId);
+
+        if (enrollmentOpt.isEmpty()) {
             return false;
         }
 
-        enrollment.setStatus(Enrollment.STATUS_CANCELLED);
+        Enrollment enrollment = enrollmentOpt.get();
+
+        if (enrollment.isCancelled()) {
+            return false; // Already cancelled
+        }
+
+        enrollment.cancel();
         return true;
     }
 
@@ -169,34 +175,62 @@ public class EnrollmentService {
      * Returns the total number of enrollments.
      */
     public int getCount() {
-        return count;
+        return enrollments.size();
     }
 
     /**
      * Counts enrollments by status.
      */
-    public int countByStatus(String status) {
-        int statusCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (enrollments[i].getStatus().equalsIgnoreCase(status)) {
-                statusCount++;
-            }
-        }
-        return statusCount;
+    public long countByStatus(EnrollmentStatus status) {
+        return enrollments.stream()
+                .filter(e -> e.getStatus() == status)
+                .count();
+    }
+
+    /**
+     * Overload for backward compatibility with String status.
+     */
+    public long countByStatus(String status) {
+        EnrollmentStatus enrollmentStatus = EnrollmentStatus.fromString(status);
+        return enrollmentStatus != null ? countByStatus(enrollmentStatus) : 0;
+    }
+
+    /**
+     * Gets average progress for a course (active enrollments only).
+     */
+    public double getAverageProgressForCourse(int courseId) {
+        return enrollments.stream()
+                .filter(e -> e.getCourseId() == courseId && e.isActive())
+                .mapToInt(Enrollment::getProgressPercent)
+                .average()
+                .orElse(0.0);
+    }
+
+    /**
+     * Gets number of completions for a course.
+     */
+    public long getCompletionCountForCourse(int courseId) {
+        return enrollments.stream()
+                .filter(e -> e.getCourseId() == courseId && e.isCompleted())
+                .count();
     }
 
     /**
      * Adds an enrollment directly (used when loading from file).
      */
     public void addEnrollmentDirect(Enrollment enrollment) {
-        if (count >= enrollments.length) {
-            resizeArray();
-        }
-        enrollments[count] = enrollment;
-        count++;
+        enrollments.add(enrollment);
 
         if (enrollment.getId() >= nextId) {
             nextId = enrollment.getId() + 1;
         }
+    }
+
+    /**
+     * Clears all enrollments (useful for testing).
+     */
+    public void clear() {
+        enrollments.clear();
+        nextId = 1;
     }
 }

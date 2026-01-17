@@ -1,150 +1,151 @@
 package com.skillforge.service;
 
 import com.skillforge.model.Course;
+import com.skillforge.model.CourseLevel;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Manages course operations using arrays.
+ * Manages course operations using ArrayList.
  *
- * Month 1: Learning array manipulation, resizing, and basic CRUD.
- * In Month 2, we'll replace this with Collections for better flexibility.
+ * Month 2 Improvements:
+ * - Replaced arrays with ArrayList
+ * - Uses Java Collections Framework
+ * - Uses Optional for null-safe returns
+ * - Uses Stream API for filtering and sorting
+ * - Works with CourseLevel enum
  */
 public class CourseService {
 
-    private Course[] courses;
-    private int count;
+    private final List<Course> courses;
     private int nextId;
 
-    private static final int INITIAL_CAPACITY = 10;
-
     public CourseService() {
-        this.courses = new Course[INITIAL_CAPACITY];
-        this.count = 0;
+        this.courses = new ArrayList<>();
         this.nextId = 1;
     }
 
     /**
      * Adds a new course to the system.
      */
-    public Course addCourse(String title, String description, int instructorId, String level, int durationHours) {
-        if (count >= courses.length) {
-            resizeArray();
-        }
-
+    public Course addCourse(String title, String description, int instructorId,
+                            CourseLevel level, int durationHours) {
         Course newCourse = new Course(nextId, title, description, instructorId, level, durationHours);
-        courses[count] = newCourse;
-        count++;
+        courses.add(newCourse);
         nextId++;
-
         return newCourse;
     }
 
     /**
-     * Doubles the array capacity when full.
+     * Overload for backward compatibility with String level.
      */
-    private void resizeArray() {
-        int newCapacity = courses.length * 2;
-        Course[] newArray = new Course[newCapacity];
-
-        for (int i = 0; i < count; i++) {
-            newArray[i] = courses[i];
-        }
-
-        courses = newArray;
-        System.out.println("(Course array resized to " + newCapacity + " slots)");
+    public Course addCourse(String title, String description, int instructorId,
+                            String level, int durationHours) {
+        return addCourse(title, description, instructorId, CourseLevel.fromString(level), durationHours);
     }
 
     /**
-     * Returns all courses as an array.
+     * Returns all courses as a List.
      */
-    public Course[] getAllCourses() {
-        Course[] result = new Course[count];
-        for (int i = 0; i < count; i++) {
-            result[i] = courses[i];
-        }
-        return result;
+    public List<Course> getAllCourses() {
+        return new ArrayList<>(courses);
     }
 
     /**
-     * Finds a course by its ID.
+     * Returns all courses sorted by title.
+     */
+    public List<Course> getAllCoursesSortedByTitle() {
+        return courses.stream()
+                .sorted(Comparator.comparing(Course::getTitle))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Returns all courses sorted by level (easiest first).
+     */
+    public List<Course> getAllCoursesSortedByLevel() {
+        return courses.stream()
+                .sorted(Comparator.comparing(c -> c.getLevel().getOrder()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Finds a course by ID.
+     */
+    public Optional<Course> findByIdOptional(int id) {
+        return courses.stream()
+                .filter(course -> course.getId() == id)
+                .findFirst();
+    }
+
+    /**
+     * Finds a course by ID (returns null if not found - for backward compatibility).
      */
     public Course findById(int id) {
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getId() == id) {
-                return courses[i];
-            }
-        }
-        return null;
+        return findByIdOptional(id).orElse(null);
     }
 
     /**
-     * Finds a course by its title (case-insensitive).
+     * Finds a course by title (case-insensitive).
+     */
+    public Optional<Course> findByTitleOptional(String title) {
+        if (title == null || title.isBlank()) {
+            return Optional.empty();
+        }
+        return courses.stream()
+                .filter(course -> course.getTitle().equalsIgnoreCase(title.trim()))
+                .findFirst();
+    }
+
+    /**
+     * Finds a course by title (returns null if not found - for backward compatibility).
      */
     public Course findByTitle(String title) {
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getTitle().equalsIgnoreCase(title)) {
-                return courses[i];
-            }
-        }
-        return null;
+        return findByTitleOptional(title).orElse(null);
     }
 
     /**
      * Finds all courses by instructor ID.
      */
-    public Course[] findByInstructor(int instructorId) {
-        // First, count how many courses match
-        int matchCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getInstructorId() == instructorId) {
-                matchCount++;
-            }
-        }
-
-        // Create result array and fill it
-        Course[] result = new Course[matchCount];
-        int index = 0;
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getInstructorId() == instructorId) {
-                result[index] = courses[i];
-                index++;
-            }
-        }
-
-        return result;
+    public List<Course> findByInstructor(int instructorId) {
+        return courses.stream()
+                .filter(course -> course.getInstructorId() == instructorId)
+                .collect(Collectors.toList());
     }
 
     /**
      * Finds all courses by level.
      */
-    public Course[] findByLevel(String level) {
-        int matchCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getLevel().equalsIgnoreCase(level)) {
-                matchCount++;
-            }
-        }
+    public List<Course> findByLevel(CourseLevel level) {
+        return courses.stream()
+                .filter(course -> course.getLevel() == level)
+                .collect(Collectors.toList());
+    }
 
-        Course[] result = new Course[matchCount];
-        int index = 0;
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getLevel().equalsIgnoreCase(level)) {
-                result[index] = courses[i];
-                index++;
-            }
-        }
-
-        return result;
+    /**
+     * Overload for backward compatibility with String level.
+     */
+    public List<Course> findByLevel(String level) {
+        CourseLevel courseLevel = CourseLevel.fromString(level);
+        return courseLevel != null ? findByLevel(courseLevel) : new ArrayList<>();
     }
 
     /**
      * Updates an existing course.
      */
-    public boolean updateCourse(int id, String title, String description, Integer instructorId,
-                                String level, Integer durationHours) {
-        Course course = findById(id);
-        if (course == null) {
+    public boolean updateCourse(int id, String title, String description,
+                                Integer instructorId, CourseLevel level, Integer durationHours) {
+        Optional<Course> courseOpt = findByIdOptional(id);
+
+        if (courseOpt.isEmpty()) {
             return false;
         }
+
+        Course course = courseOpt.get();
 
         if (title != null && !title.isBlank()) {
             course.setTitle(title);
@@ -152,10 +153,10 @@ public class CourseService {
         if (description != null && !description.isBlank()) {
             course.setDescription(description);
         }
-        if (instructorId != null) {
+        if (instructorId != null && instructorId > 0) {
             course.setInstructorId(instructorId);
         }
-        if (level != null && !level.isBlank()) {
+        if (level != null) {
             course.setLevel(level);
         }
         if (durationHours != null && durationHours > 0) {
@@ -166,65 +167,79 @@ public class CourseService {
     }
 
     /**
+     * Overload for backward compatibility with String level.
+     */
+    public boolean updateCourse(int id, String title, String description,
+                                Integer instructorId, String level, Integer durationHours) {
+        CourseLevel courseLevel = (level != null) ? CourseLevel.fromString(level) : null;
+        return updateCourse(id, title, description, instructorId, courseLevel, durationHours);
+    }
+
+    /**
      * Deletes a course by ID.
      */
     public boolean deleteCourse(int id) {
-        int indexToDelete = -1;
-
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getId() == id) {
-                indexToDelete = i;
-                break;
-            }
-        }
-
-        if (indexToDelete == -1) {
-            return false;
-        }
-
-        // Shift elements
-        for (int i = indexToDelete; i < count - 1; i++) {
-            courses[i] = courses[i + 1];
-        }
-
-        courses[count - 1] = null;
-        count--;
-
-        return true;
+        return courses.removeIf(course -> course.getId() == id);
     }
 
     /**
      * Returns the total number of courses.
      */
     public int getCount() {
-        return count;
+        return courses.size();
     }
 
     /**
      * Counts courses by level.
      */
-    public int countByLevel(String level) {
-        int levelCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (courses[i].getLevel().equalsIgnoreCase(level)) {
-                levelCount++;
-            }
-        }
-        return levelCount;
+    public long countByLevel(CourseLevel level) {
+        return courses.stream()
+                .filter(course -> course.getLevel() == level)
+                .count();
+    }
+
+    /**
+     * Overload for backward compatibility with String level.
+     */
+    public long countByLevel(String level) {
+        CourseLevel courseLevel = CourseLevel.fromString(level);
+        return courseLevel != null ? countByLevel(courseLevel) : 0;
+    }
+
+    /**
+     * Gets total duration of all courses.
+     */
+    public int getTotalDurationHours() {
+        return courses.stream()
+                .mapToInt(Course::getDurationHours)
+                .sum();
+    }
+
+    /**
+     * Checks if title is already taken by another course.
+     */
+    public boolean isTitleTaken(String title, int excludeCourseId) {
+        return courses.stream()
+                .anyMatch(course -> course.getTitle().equalsIgnoreCase(title)
+                        && course.getId() != excludeCourseId);
     }
 
     /**
      * Adds a course directly (used when loading from file).
      */
     public void addCourseDirect(Course course) {
-        if (count >= courses.length) {
-            resizeArray();
-        }
-        courses[count] = course;
-        count++;
+        courses.add(course);
 
         if (course.getId() >= nextId) {
             nextId = course.getId() + 1;
         }
+    }
+
+    /**
+     * Clears all courses (useful for testing).
+     */
+    public void clear() {
+        courses.clear();
+        nextId = 1;
     }
 }

@@ -1,109 +1,135 @@
 package com.skillforge.service;
 
 import com.skillforge.model.User;
+import com.skillforge.model.UserRole;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Manages user operations using arrays.
+ * Manages user operations using ArrayList.
  *
- * Month 1: Learning array manipulation, resizing, and basic CRUD.
- * In Month 2, we'll replace this with Collections for better flexibility.
+ * Month 2 Improvements:
+ * - Replaced arrays with ArrayList
+ * - Uses Java Collections Framework
+ * - Uses Optional for null-safe returns
+ * - Uses Stream API for filtering
+ * - Works with UserRole enum
  */
 public class UserService {
 
-    private User[] users;
-    private int count;
+    private final List<User> users;
     private int nextId;
 
-    private static final int INITIAL_CAPACITY = 10;
-
     public UserService() {
-        this.users = new User[INITIAL_CAPACITY];
-        this.count = 0;
+        this.users = new ArrayList<>();
         this.nextId = 1;
     }
 
     /**
      * Adds a new user to the system.
-     * Demonstrates: array bounds checking and dynamic resizing.
      */
-    public User addUser(String name, String email, String role) {
-        // Check if we need to resize the array
-        if (count >= users.length) {
-            resizeArray();
-        }
-
+    public User addUser(String name, String email, UserRole role) {
         User newUser = new User(nextId, name, email, role);
-        users[count] = newUser;
-        count++;
+        users.add(newUser);
         nextId++;
-
         return newUser;
     }
 
     /**
-     * Doubles the array capacity when full.
-     * This teaches why ArrayList is more convenient (Month 2).
+     * Overload for backward compatibility with String role.
      */
-    private void resizeArray() {
-        int newCapacity = users.length * 2;
-        User[] newArray = new User[newCapacity];
-
-        // Copy existing users to new array
-        for (int i = 0; i < count; i++) {
-            newArray[i] = users[i];
-        }
-
-        users = newArray;
-        System.out.println("(Array resized to " + newCapacity + " slots)");
+    public User addUser(String name, String email, String role) {
+        return addUser(name, email, UserRole.fromString(role));
     }
 
     /**
-     * Returns all users as an array.
-     * Returns only the populated portion, not empty slots.
+     * Returns all users as a List.
+     * Returns a copy to prevent external modification.
      */
-    public User[] getAllUsers() {
-        User[] result = new User[count];
-        for (int i = 0; i < count; i++) {
-            result[i] = users[i];
-        }
-        return result;
+    public List<User> getAllUsers() {
+        return new ArrayList<>(users);
     }
 
     /**
      * Finds a user by their ID.
-     * Demonstrates: linear search through an array.
+     * Returns Optional to handle not-found case safely.
+     */
+    public Optional<User> findByIdOptional(int id) {
+        return users.stream()
+                .filter(user -> user.getId() == id)
+                .findFirst();
+    }
+
+    /**
+     * Finds a user by ID (returns null if not found - for backward compatibility).
      */
     public User findById(int id) {
-        for (int i = 0; i < count; i++) {
-            if (users[i].getId() == id) {
-                return users[i];
-            }
-        }
-        return null;
+        return findByIdOptional(id).orElse(null);
     }
 
     /**
      * Finds a user by their email.
-     * Useful for checking duplicate emails.
+     */
+    public Optional<User> findByEmailOptional(String email) {
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+        return users.stream()
+                .filter(user -> user.getEmail().equalsIgnoreCase(email.trim()))
+                .findFirst();
+    }
+
+    /**
+     * Finds a user by email (returns null if not found - for backward compatibility).
      */
     public User findByEmail(String email) {
-        for (int i = 0; i < count; i++) {
-            if (users[i].getEmail().equalsIgnoreCase(email)) {
-                return users[i];
-            }
-        }
-        return null;
+        return findByEmailOptional(email).orElse(null);
+    }
+
+    /**
+     * Finds all users by role.
+     */
+    public List<User> findByRole(UserRole role) {
+        return users.stream()
+                .filter(user -> user.getRole() == role)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Finds all students.
+     */
+    public List<User> findAllStudents() {
+        return findByRole(UserRole.STUDENT);
+    }
+
+    /**
+     * Finds all instructors.
+     */
+    public List<User> findAllInstructors() {
+        return findByRole(UserRole.INSTRUCTOR);
+    }
+
+    /**
+     * Finds all admins.
+     */
+    public List<User> findAllAdmins() {
+        return findByRole(UserRole.ADMIN);
     }
 
     /**
      * Updates an existing user.
-     * Returns true if update was successful.
      */
-    public boolean updateUser(int id, String name, String email, String role) {
-        User user = findById(id);
-        if (user == null) {
+    public boolean updateUser(int id, String name, String email, UserRole role) {
+        Optional<User> userOpt = findByIdOptional(id);
+
+        if (userOpt.isEmpty()) {
             return false;
         }
+
+        User user = userOpt.get();
 
         if (name != null && !name.isBlank()) {
             user.setName(name);
@@ -111,7 +137,7 @@ public class UserService {
         if (email != null && !email.isBlank()) {
             user.setEmail(email);
         }
-        if (role != null && !role.isBlank()) {
+        if (role != null) {
             user.setRole(role);
         }
 
@@ -119,76 +145,69 @@ public class UserService {
     }
 
     /**
+     * Overload for backward compatibility with String role.
+     */
+    public boolean updateUser(int id, String name, String email, String role) {
+        UserRole userRole = (role != null) ? UserRole.fromString(role) : null;
+        return updateUser(id, name, email, userRole);
+    }
+
+    /**
      * Deletes a user by ID.
-     * Demonstrates: array element removal and shifting.
      */
     public boolean deleteUser(int id) {
-        int indexToDelete = -1;
-
-        // Find the index of the user to delete
-        for (int i = 0; i < count; i++) {
-            if (users[i].getId() == id) {
-                indexToDelete = i;
-                break;
-            }
-        }
-
-        if (indexToDelete == -1) {
-            return false;
-        }
-
-        // Shift all elements after the deleted one to the left
-        for (int i = indexToDelete; i < count - 1; i++) {
-            users[i] = users[i + 1];
-        }
-
-        // Clear the last slot and decrease count
-        users[count - 1] = null;
-        count--;
-
-        return true;
+        return users.removeIf(user -> user.getId() == id);
     }
 
     /**
      * Returns the total number of users.
      */
     public int getCount() {
-        return count;
+        return users.size();
     }
 
     /**
      * Counts users by role.
      */
-    public int countByRole(String role) {
-        int roleCount = 0;
-        for (int i = 0; i < count; i++) {
-            if (users[i].getRole().equalsIgnoreCase(role)) {
-                roleCount++;
-            }
-        }
-        return roleCount;
+    public long countByRole(UserRole role) {
+        return users.stream()
+                .filter(user -> user.getRole() == role)
+                .count();
     }
 
     /**
-     * Sets the next ID (used when loading from file).
+     * Overload for backward compatibility with String role.
      */
-    public void setNextId(int nextId) {
-        this.nextId = nextId;
+    public long countByRole(String role) {
+        UserRole userRole = UserRole.fromString(role);
+        return userRole != null ? countByRole(userRole) : 0;
+    }
+
+    /**
+     * Checks if email is already taken by another user.
+     */
+    public boolean isEmailTaken(String email, int excludeUserId) {
+        return users.stream()
+                .anyMatch(user -> user.getEmail().equalsIgnoreCase(email)
+                        && user.getId() != excludeUserId);
     }
 
     /**
      * Adds a user directly (used when loading from file).
      */
     public void addUserDirect(User user) {
-        if (count >= users.length) {
-            resizeArray();
-        }
-        users[count] = user;
-        count++;
+        users.add(user);
 
-        // Update nextId if needed
         if (user.getId() >= nextId) {
             nextId = user.getId() + 1;
         }
+    }
+
+    /**
+     * Clears all users (useful for testing).
+     */
+    public void clear() {
+        users.clear();
+        nextId = 1;
     }
 }

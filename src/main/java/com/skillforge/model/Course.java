@@ -1,40 +1,41 @@
 package com.skillforge.model;
 
+import java.util.Objects;
+
 /**
  * Represents a course in the SkillForge system.
  *
- * Month 1: Basic class with fields and simple methods.
- * We'll improve this with proper OOP in Month 2.
+ * Month 2 Improvements:
+ * - Extends Entity base class
+ * - Implements Persistable interface
+ * - Uses CourseLevel enum instead of String constants
+ * - Proper encapsulation with validation
  */
-public class Course {
+public class Course extends Entity implements Persistable {
 
-    // Course difficulty levels as constants
-    public static final String LEVEL_BEGINNER = "BEGINNER";
-    public static final String LEVEL_INTERMEDIATE = "INTERMEDIATE";
-    public static final String LEVEL_ADVANCED = "ADVANCED";
-
-    private int id;
     private String title;
     private String description;
     private int instructorId;
-    private String level;
+    private CourseLevel level;
     private int durationHours;
 
-    // Constructor
-    public Course(int id, String title, String description, int instructorId, String level, int durationHours) {
-        this.id = id;
-        this.title = title;
-        this.description = description;
-        this.instructorId = instructorId;
-        this.level = level;
-        this.durationHours = durationHours;
+    public Course(int id, String title, String description, int instructorId,
+                  CourseLevel level, int durationHours) {
+        super(id);
+        setTitle(title);
+        setDescription(description);
+        setInstructorId(instructorId);
+        setLevel(level);
+        setDurationHours(durationHours);
+    }
+
+    // Convenience constructor with String level (for backward compatibility)
+    public Course(int id, String title, String description, int instructorId,
+                  String level, int durationHours) {
+        this(id, title, description, instructorId, CourseLevel.fromString(level), durationHours);
     }
 
     // Getters
-    public int getId() {
-        return id;
-    }
-
     public String getTitle() {
         return title;
     }
@@ -47,42 +48,59 @@ public class Course {
         return instructorId;
     }
 
-    public String getLevel() {
+    public CourseLevel getLevel() {
         return level;
+    }
+
+    /**
+     * Returns level as String for backward compatibility.
+     */
+    public String getLevelString() {
+        return level != null ? level.name() : null;
     }
 
     public int getDurationHours() {
         return durationHours;
     }
 
-    // Setters
+    // Setters with validation
     public void setTitle(String title) {
-        this.title = title;
+        if (title == null || title.isBlank()) {
+            throw new IllegalArgumentException("Title cannot be null or empty");
+        }
+        this.title = title.trim();
     }
 
     public void setDescription(String description) {
-        this.description = description;
+        this.description = (description != null) ? description.trim() : "No description provided.";
     }
 
     public void setInstructorId(int instructorId) {
+        if (instructorId < 1) {
+            throw new IllegalArgumentException("Invalid instructor ID");
+        }
         this.instructorId = instructorId;
     }
 
-    public void setLevel(String level) {
-        this.level = level;
+    public void setLevel(CourseLevel level) {
+        this.level = (level != null) ? level : CourseLevel.BEGINNER;
     }
 
     public void setDurationHours(int durationHours) {
-        this.durationHours = durationHours;
+        this.durationHours = Math.max(1, durationHours);
     }
 
     /**
-     * Returns a formatted string representation of the course.
+     * Checks if this course is harder than another course.
      */
+    public boolean isHarderThan(Course other) {
+        return this.level.isHarderThan(other.level);
+    }
+
     @Override
     public String toString() {
         return String.format("ID: %d | Title: %s | Level: %s | Duration: %dh | Instructor ID: %d",
-                id, title, level, durationHours, instructorId);
+                id, title, level.getDisplayName(), durationHours, instructorId);
     }
 
     /**
@@ -96,16 +114,19 @@ public class Course {
                 Level: %s
                 Duration: %d hours
                 Instructor ID: %d""",
-                id, title, description, level, durationHours, instructorId);
+                id, title, description, level.getDisplayName(), durationHours, instructorId);
     }
 
-    /**
-     * Converts course data to a format suitable for file storage.
-     * Format: id,title,description,instructorId,level,durationHours
-     * Note: We use | as delimiter since description might contain commas.
-     */
+    @Override
     public String toFileString() {
-        return id + "|" + title + "|" + description + "|" + instructorId + "|" + level + "|" + durationHours;
+        return String.join(Persistable.getDelimiter(),
+                String.valueOf(id),
+                title,
+                description,
+                String.valueOf(instructorId),
+                level.name(),
+                String.valueOf(durationHours)
+        );
     }
 
     /**
@@ -113,16 +134,44 @@ public class Course {
      * Expected format: id|title|description|instructorId|level|durationHours
      */
     public static Course fromFileString(String line) {
+        if (line == null || line.isBlank()) {
+            return null;
+        }
+
         String[] parts = line.split("\\|");
+
         if (parts.length != 6) {
             return null;
         }
-        int id = Integer.parseInt(parts[0].trim());
-        String title = parts[1].trim();
-        String description = parts[2].trim();
-        int instructorId = Integer.parseInt(parts[3].trim());
-        String level = parts[4].trim();
-        int durationHours = Integer.parseInt(parts[5].trim());
-        return new Course(id, title, description, instructorId, level, durationHours);
+
+        try {
+            int id = Integer.parseInt(parts[0].trim());
+            String title = parts[1].trim();
+            String description = parts[2].trim();
+            int instructorId = Integer.parseInt(parts[3].trim());
+            CourseLevel level = CourseLevel.fromString(parts[4].trim());
+            int durationHours = Integer.parseInt(parts[5].trim());
+
+            if (level == null) {
+                level = CourseLevel.BEGINNER;
+            }
+
+            return new Course(id, title, description, instructorId, level, durationHours);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (obj == null || getClass() != obj.getClass()) return false;
+        Course course = (Course) obj;
+        return id == course.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id);
     }
 }
