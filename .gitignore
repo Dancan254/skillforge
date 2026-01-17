@@ -1,0 +1,23 @@
+# Compiled class files
+target/
+*.class
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Application data (kept in repo for demo purposes, but typically ignored)
+# data/
