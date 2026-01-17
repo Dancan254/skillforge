@@ -1,0 +1,8 @@
+com/skillforge/model/Course.class
+com/skillforge/model/Enrollment.class
+com/skillforge/Main.class
+com/skillforge/service/EnrollmentService.class
+com/skillforge/service/FileService.class
+com/skillforge/service/CourseService.class
+com/skillforge/model/User.class
+com/skillforge/service/UserService.class
