@@ -1,8 +1,13 @@
 com/skillforge/model/Course.class
-com/skillforge/model/Enrollment.class
-com/skillforge/Main.class
+com/skillforge/model/CourseLevel.class
 com/skillforge/service/EnrollmentService.class
-com/skillforge/service/FileService.class
+com/skillforge/model/EnrollmentStatus.class
+com/skillforge/model/Persistable.class
 com/skillforge/service/CourseService.class
 com/skillforge/model/User.class
+com/skillforge/model/UserRole.class
+com/skillforge/model/Enrollment.class
+com/skillforge/Main.class
+com/skillforge/service/FileService.class
+com/skillforge/model/Entity.class
 com/skillforge/service/UserService.class

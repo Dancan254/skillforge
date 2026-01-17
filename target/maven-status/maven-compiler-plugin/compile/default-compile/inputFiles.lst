@@ -1,8 +1,13 @@
 /home/champez/job/chalo/skillforge/src/main/java/com/skillforge/service/EnrollmentService.java
-/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Course.java
 /home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/User.java
-/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/service/UserService.java
-/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Enrollment.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/EnrollmentStatus.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Entity.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Persistable.java
 /home/champez/job/chalo/skillforge/src/main/java/com/skillforge/service/CourseService.java
 /home/champez/job/chalo/skillforge/src/main/java/com/skillforge/Main.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/UserRole.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Course.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/CourseLevel.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/service/UserService.java
+/home/champez/job/chalo/skillforge/src/main/java/com/skillforge/model/Enrollment.java
 /home/champez/job/chalo/skillforge/src/main/java/com/skillforge/service/FileService.java

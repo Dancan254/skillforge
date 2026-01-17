@@ -1,21 +1,22 @@
 package com.skillforge;
 
-import com.skillforge.model.Course;
-import com.skillforge.model.Enrollment;
-import com.skillforge.model.User;
+import com.skillforge.model.*;
 import com.skillforge.service.CourseService;
 import com.skillforge.service.EnrollmentService;
 import com.skillforge.service.FileService;
 import com.skillforge.service.UserService;
 
+import java.util.List;
 import java.util.Scanner;
 
 /**
  * SkillForge - Learning & Course Management System
- * Month 1: Console Application with Core Java
+ * Month 2: OOP Improvements
  *
- * This is the entry point of our application.
- * Features: Users, Courses, Enrollments, File Persistence, Reports
+ * Changes from Month 1:
+ * - Uses enums (UserRole, CourseLevel, EnrollmentStatus) instead of String constants
+ * - Works with List instead of arrays
+ * - Cleaner code with better separation of concerns
  */
 public class Main {
 
@@ -31,7 +32,6 @@ public class Main {
         System.out.println("   Learning & Course Management System");
         System.out.println("===========================================");
 
-        // Load existing data from files
         fileService.loadAll(userService, courseService, enrollmentService);
 
         boolean running = true;
@@ -138,39 +138,47 @@ public class Main {
             return;
         }
 
+        UserRole role = selectUserRole();
+        if (role == null) {
+            return;
+        }
+
+        try {
+            User newUser = userService.addUser(name, email, role);
+            System.out.println("\nUser added successfully!");
+            System.out.println(newUser);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static UserRole selectUserRole() {
         System.out.println("Select role:");
-        System.out.println("1. Student");
-        System.out.println("2. Instructor");
-        System.out.println("3. Admin");
+        UserRole[] roles = UserRole.values();
+        for (int i = 0; i < roles.length; i++) {
+            System.out.printf("%d. %s - %s%n", i + 1, roles[i].getDisplayName(), roles[i].getDescription());
+        }
         System.out.print("Enter choice: ");
 
-        int roleChoice = readIntInput();
-        String role = switch (roleChoice) {
-            case 1 -> User.ROLE_STUDENT;
-            case 2 -> User.ROLE_INSTRUCTOR;
-            case 3 -> User.ROLE_ADMIN;
-            default -> {
-                System.out.println("Invalid role. Defaulting to Student.");
-                yield User.ROLE_STUDENT;
-            }
-        };
-
-        User newUser = userService.addUser(name, email, role);
-        System.out.println("\nUser added successfully!");
-        System.out.println(newUser);
+        int choice = readIntInput();
+        if (choice < 1 || choice > roles.length) {
+            System.out.println("Invalid choice. Defaulting to Student.");
+            return UserRole.STUDENT;
+        }
+        return roles[choice - 1];
     }
 
     private static void viewAllUsers() {
         System.out.println("\n--- All Users ---");
 
-        User[] users = userService.getAllUsers();
+        List<User> users = userService.getAllUsers();
 
-        if (users.length == 0) {
+        if (users.isEmpty()) {
             System.out.println("No users found.");
             return;
         }
 
-        System.out.println("Total users: " + users.length);
+        System.out.println("Total users: " + users.size());
         System.out.println("-".repeat(60));
 
         for (User user : users) {
@@ -222,39 +230,39 @@ public class Main {
         System.out.print("New email [" + user.getEmail() + "]: ");
         String email = scanner.nextLine().trim();
 
-        if (!email.isEmpty()) {
-            User existingUser = userService.findByEmail(email);
-            if (existingUser != null && existingUser.getId() != id) {
-                System.out.println("Another user already has this email.");
-                return;
-            }
+        if (!email.isEmpty() && userService.isEmailTaken(email, id)) {
+            System.out.println("Another user already has this email.");
+            return;
         }
 
         System.out.println("New role:");
-        System.out.println("1. Student");
-        System.out.println("2. Instructor");
-        System.out.println("3. Admin");
-        System.out.println("0. Keep current [" + user.getRole() + "]");
+        UserRole[] roles = UserRole.values();
+        for (int i = 0; i < roles.length; i++) {
+            System.out.printf("%d. %s%n", i + 1, roles[i].getDisplayName());
+        }
+        System.out.println("0. Keep current [" + user.getRole().getDisplayName() + "]");
         System.out.print("Enter choice: ");
 
         int roleChoice = readIntInput();
-        String role = switch (roleChoice) {
-            case 1 -> User.ROLE_STUDENT;
-            case 2 -> User.ROLE_INSTRUCTOR;
-            case 3 -> User.ROLE_ADMIN;
-            default -> null;
-        };
+        UserRole newRole = null;
+        if (roleChoice >= 1 && roleChoice <= roles.length) {
+            newRole = roles[roleChoice - 1];
+        }
 
-        boolean updated = userService.updateUser(id,
-                name.isEmpty() ? null : name,
-                email.isEmpty() ? null : email,
-                role);
+        try {
+            boolean updated = userService.updateUser(id,
+                    name.isEmpty() ? null : name,
+                    email.isEmpty() ? null : email,
+                    newRole);
 
-        if (updated) {
-            System.out.println("\nUser updated successfully!");
-            System.out.println(userService.findById(id));
-        } else {
-            System.out.println("Failed to update user.");
+            if (updated) {
+                System.out.println("\nUser updated successfully!");
+                System.out.println(userService.findById(id));
+            } else {
+                System.out.println("Failed to update user.");
+            }
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
         }
     }
 
@@ -336,55 +344,29 @@ public class Main {
 
         System.out.print("Enter course description: ");
         String description = scanner.nextLine().trim();
-        if (description.isEmpty()) {
-            description = "No description provided.";
-        }
 
         // Show available instructors
-        System.out.println("\nAvailable Instructors:");
-        User[] allUsers = userService.getAllUsers();
-        boolean hasInstructors = false;
-        for (User user : allUsers) {
-            if (user.getRole().equals(User.ROLE_INSTRUCTOR)) {
-                System.out.println("  ID: " + user.getId() + " - " + user.getName());
-                hasInstructors = true;
-            }
+        List<User> instructors = userService.findAllInstructors();
+        if (instructors.isEmpty()) {
+            System.out.println("No instructors found. Please add an instructor first.");
+            return;
         }
 
-        if (!hasInstructors) {
-            System.out.println("  No instructors found. Please add an instructor first.");
-            return;
+        System.out.println("\nAvailable Instructors:");
+        for (User instructor : instructors) {
+            System.out.println("  ID: " + instructor.getId() + " - " + instructor.getName());
         }
 
         System.out.print("Enter instructor ID: ");
         int instructorId = readIntInput();
 
         User instructor = userService.findById(instructorId);
-        if (instructor == null) {
-            System.out.println("Instructor not found.");
-            return;
-        }
-        if (!instructor.getRole().equals(User.ROLE_INSTRUCTOR)) {
-            System.out.println("User is not an instructor.");
+        if (instructor == null || !instructor.isInstructor()) {
+            System.out.println("Invalid instructor ID or user is not an instructor.");
             return;
         }
 
-        System.out.println("\nSelect difficulty level:");
-        System.out.println("1. Beginner");
-        System.out.println("2. Intermediate");
-        System.out.println("3. Advanced");
-        System.out.print("Enter choice: ");
-
-        int levelChoice = readIntInput();
-        String level = switch (levelChoice) {
-            case 1 -> Course.LEVEL_BEGINNER;
-            case 2 -> Course.LEVEL_INTERMEDIATE;
-            case 3 -> Course.LEVEL_ADVANCED;
-            default -> {
-                System.out.println("Invalid level. Defaulting to Beginner.");
-                yield Course.LEVEL_BEGINNER;
-            }
-        };
+        CourseLevel level = selectCourseLevel();
 
         System.out.print("Enter course duration (hours): ");
         int durationHours = readIntInput();
@@ -393,22 +375,42 @@ public class Main {
             durationHours = 1;
         }
 
-        Course newCourse = courseService.addCourse(title, description, instructorId, level, durationHours);
-        System.out.println("\nCourse added successfully!");
-        System.out.println(newCourse);
+        try {
+            Course newCourse = courseService.addCourse(title, description, instructorId, level, durationHours);
+            System.out.println("\nCourse added successfully!");
+            System.out.println(newCourse);
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static CourseLevel selectCourseLevel() {
+        System.out.println("\nSelect difficulty level:");
+        CourseLevel[] levels = CourseLevel.values();
+        for (int i = 0; i < levels.length; i++) {
+            System.out.printf("%d. %s - %s%n", i + 1, levels[i].getDisplayName(), levels[i].getDescription());
+        }
+        System.out.print("Enter choice: ");
+
+        int choice = readIntInput();
+        if (choice < 1 || choice > levels.length) {
+            System.out.println("Invalid choice. Defaulting to Beginner.");
+            return CourseLevel.BEGINNER;
+        }
+        return levels[choice - 1];
     }
 
     private static void viewAllCourses() {
         System.out.println("\n--- All Courses ---");
 
-        Course[] courses = courseService.getAllCourses();
+        List<Course> courses = courseService.getAllCourses();
 
-        if (courses.length == 0) {
+        if (courses.isEmpty()) {
             System.out.println("No courses found.");
             return;
         }
 
-        System.out.println("Total courses: " + courses.length);
+        System.out.println("Total courses: " + courses.size());
         System.out.println("-".repeat(70));
 
         for (Course course : courses) {
@@ -462,48 +464,48 @@ public class Main {
         System.out.print("New title [" + course.getTitle() + "]: ");
         String title = scanner.nextLine().trim();
 
-        if (!title.isEmpty()) {
-            Course existing = courseService.findByTitle(title);
-            if (existing != null && existing.getId() != id) {
-                System.out.println("Another course already has this title.");
-                return;
-            }
+        if (!title.isEmpty() && courseService.isTitleTaken(title, id)) {
+            System.out.println("Another course already has this title.");
+            return;
         }
 
         System.out.print("New description [" + course.getDescription() + "]: ");
         String description = scanner.nextLine().trim();
 
         System.out.println("New level:");
-        System.out.println("1. Beginner");
-        System.out.println("2. Intermediate");
-        System.out.println("3. Advanced");
-        System.out.println("0. Keep current [" + course.getLevel() + "]");
+        CourseLevel[] levels = CourseLevel.values();
+        for (int i = 0; i < levels.length; i++) {
+            System.out.printf("%d. %s%n", i + 1, levels[i].getDisplayName());
+        }
+        System.out.println("0. Keep current [" + course.getLevel().getDisplayName() + "]");
         System.out.print("Enter choice: ");
 
         int levelChoice = readIntInput();
-        String level = switch (levelChoice) {
-            case 1 -> Course.LEVEL_BEGINNER;
-            case 2 -> Course.LEVEL_INTERMEDIATE;
-            case 3 -> Course.LEVEL_ADVANCED;
-            default -> null;
-        };
+        CourseLevel newLevel = null;
+        if (levelChoice >= 1 && levelChoice <= levels.length) {
+            newLevel = levels[levelChoice - 1];
+        }
 
         System.out.print("New duration hours [" + course.getDurationHours() + "] (0 to keep): ");
         int durationHours = readIntInput();
         Integer duration = durationHours > 0 ? durationHours : null;
 
-        boolean updated = courseService.updateCourse(id,
-                title.isEmpty() ? null : title,
-                description.isEmpty() ? null : description,
-                null,
-                level,
-                duration);
+        try {
+            boolean updated = courseService.updateCourse(id,
+                    title.isEmpty() ? null : title,
+                    description.isEmpty() ? null : description,
+                    null,
+                    newLevel,
+                    duration);
 
-        if (updated) {
-            System.out.println("\nCourse updated successfully!");
-            System.out.println(courseService.findById(id));
-        } else {
-            System.out.println("Failed to update course.");
+            if (updated) {
+                System.out.println("\nCourse updated successfully!");
+                System.out.println(courseService.findById(id));
+            } else {
+                System.out.println("Failed to update course.");
+            }
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
         }
     }
 
@@ -574,42 +576,34 @@ public class Main {
         System.out.println("\n--- Enroll User in Course ---");
 
         // Show students
-        System.out.println("Available Students:");
-        User[] allUsers = userService.getAllUsers();
-        boolean hasStudents = false;
-        for (User user : allUsers) {
-            if (user.getRole().equals(User.ROLE_STUDENT)) {
-                System.out.println("  ID: " + user.getId() + " - " + user.getName());
-                hasStudents = true;
-            }
+        List<User> students = userService.findAllStudents();
+        if (students.isEmpty()) {
+            System.out.println("No students found. Please add a student first.");
+            return;
         }
 
-        if (!hasStudents) {
-            System.out.println("  No students found. Please add a student first.");
-            return;
+        System.out.println("Available Students:");
+        for (User student : students) {
+            System.out.println("  ID: " + student.getId() + " - " + student.getName());
         }
 
         System.out.print("\nEnter student ID: ");
         int userId = readIntInput();
 
         User user = userService.findById(userId);
-        if (user == null) {
-            System.out.println("User not found.");
-            return;
-        }
-        if (!user.getRole().equals(User.ROLE_STUDENT)) {
-            System.out.println("User is not a student.");
+        if (user == null || !user.isStudent()) {
+            System.out.println("Invalid student ID or user is not a student.");
             return;
         }
 
         // Show courses
-        System.out.println("\nAvailable Courses:");
-        Course[] courses = courseService.getAllCourses();
-        if (courses.length == 0) {
-            System.out.println("  No courses available. Please add a course first.");
+        List<Course> courses = courseService.getAllCourses();
+        if (courses.isEmpty()) {
+            System.out.println("No courses available. Please add a course first.");
             return;
         }
 
+        System.out.println("\nAvailable Courses:");
         for (Course course : courses) {
             System.out.println("  ID: " + course.getId() + " - " + course.getTitle());
         }
@@ -635,26 +629,30 @@ public class Main {
     private static void viewAllEnrollments() {
         System.out.println("\n--- All Enrollments ---");
 
-        Enrollment[] enrollments = enrollmentService.getAllEnrollments();
+        List<Enrollment> enrollments = enrollmentService.getAllEnrollments();
 
-        if (enrollments.length == 0) {
+        if (enrollments.isEmpty()) {
             System.out.println("No enrollments found.");
             return;
         }
 
-        System.out.println("Total enrollments: " + enrollments.length);
+        System.out.println("Total enrollments: " + enrollments.size());
         System.out.println("-".repeat(80));
 
         for (Enrollment enrollment : enrollments) {
-            User user = userService.findById(enrollment.getUserId());
-            Course course = courseService.findById(enrollment.getCourseId());
-            String userName = user != null ? user.getName() : "Unknown";
-            String courseName = course != null ? course.getTitle() : "Unknown";
-
-            System.out.printf("ID: %d | Student: %s | Course: %s | Status: %s | Progress: %d%%%n",
-                    enrollment.getId(), userName, courseName,
-                    enrollment.getStatus(), enrollment.getProgressPercent());
+            printEnrollmentWithDetails(enrollment);
         }
+    }
+
+    private static void printEnrollmentWithDetails(Enrollment enrollment) {
+        User user = userService.findById(enrollment.getUserId());
+        Course course = courseService.findById(enrollment.getCourseId());
+        String userName = user != null ? user.getName() : "Unknown";
+        String courseName = course != null ? course.getTitle() : "Unknown";
+
+        System.out.printf("ID: %d | Student: %s | Course: %s | Status: %s | Progress: %d%%%n",
+                enrollment.getId(), userName, courseName,
+                enrollment.getStatus().getDisplayName(), enrollment.getProgressPercent());
     }
 
     private static void viewUserEnrollments() {
@@ -674,9 +672,9 @@ public class Main {
 
         System.out.println("\n--- Enrollments for " + user.getName() + " ---");
 
-        Enrollment[] enrollments = enrollmentService.findByUserId(userId);
+        List<Enrollment> enrollments = enrollmentService.findByUserId(userId);
 
-        if (enrollments.length == 0) {
+        if (enrollments.isEmpty()) {
             System.out.println("No enrollments found for this user.");
             return;
         }
@@ -687,7 +685,7 @@ public class Main {
 
             System.out.printf("ID: %d | Course: %s | Date: %s | Status: %s | Progress: %d%%%n",
                     enrollment.getId(), courseName, enrollment.getEnrollmentDate(),
-                    enrollment.getStatus(), enrollment.getProgressPercent());
+                    enrollment.getStatus().getDisplayName(), enrollment.getProgressPercent());
         }
     }
 
@@ -708,9 +706,9 @@ public class Main {
 
         System.out.println("\n--- Enrollments for " + course.getTitle() + " ---");
 
-        Enrollment[] enrollments = enrollmentService.findByCourseId(courseId);
+        List<Enrollment> enrollments = enrollmentService.findByCourseId(courseId);
 
-        if (enrollments.length == 0) {
+        if (enrollments.isEmpty()) {
             System.out.println("No enrollments found for this course.");
             return;
         }
@@ -721,7 +719,7 @@ public class Main {
 
             System.out.printf("ID: %d | Student: %s | Date: %s | Status: %s | Progress: %d%%%n",
                     enrollment.getId(), userName, enrollment.getEnrollmentDate(),
-                    enrollment.getStatus(), enrollment.getProgressPercent());
+                    enrollment.getStatus().getDisplayName(), enrollment.getProgressPercent());
         }
     }
 
@@ -741,7 +739,12 @@ public class Main {
         }
 
         System.out.println("\nCurrent enrollment:");
-        System.out.println(enrollment);
+        printEnrollmentWithDetails(enrollment);
+
+        if (!enrollment.canUpdateProgress()) {
+            System.out.println("Cannot update progress for " + enrollment.getStatus().getDisplayName() + " enrollments.");
+            return;
+        }
 
         System.out.print("Enter new progress (0-100): ");
         int progress = readIntInput();
@@ -754,7 +757,7 @@ public class Main {
         boolean updated = enrollmentService.updateProgress(enrollmentId, progress);
         if (updated) {
             System.out.println("\nProgress updated!");
-            System.out.println(enrollmentService.findById(enrollmentId));
+            printEnrollmentWithDetails(enrollmentService.findById(enrollmentId));
         } else {
             System.out.println("Failed to update progress.");
         }
@@ -775,13 +778,13 @@ public class Main {
             return;
         }
 
-        if (enrollment.getStatus().equals(Enrollment.STATUS_CANCELLED)) {
+        if (enrollment.isCancelled()) {
             System.out.println("This enrollment is already cancelled.");
             return;
         }
 
         System.out.println("\nEnrollment to cancel:");
-        System.out.println(enrollment);
+        printEnrollmentWithDetails(enrollment);
         System.out.print("Are you sure? (yes/no): ");
         String confirm = scanner.nextLine().trim().toLowerCase();
 
@@ -825,33 +828,32 @@ public class Main {
     private static void showUserSummary() {
         System.out.println("\n--- User Summary ---");
         System.out.println("Total Users: " + userService.getCount());
-        System.out.println("  Students: " + userService.countByRole(User.ROLE_STUDENT));
-        System.out.println("  Instructors: " + userService.countByRole(User.ROLE_INSTRUCTOR));
-        System.out.println("  Admins: " + userService.countByRole(User.ROLE_ADMIN));
+        for (UserRole role : UserRole.values()) {
+            System.out.printf("  %s: %d%n", role.getDisplayName(), userService.countByRole(role));
+        }
     }
 
     private static void showCourseSummary() {
         System.out.println("\n--- Course Summary ---");
         System.out.println("Total Courses: " + courseService.getCount());
-        System.out.println("  Beginner: " + courseService.countByLevel(Course.LEVEL_BEGINNER));
-        System.out.println("  Intermediate: " + courseService.countByLevel(Course.LEVEL_INTERMEDIATE));
-        System.out.println("  Advanced: " + courseService.countByLevel(Course.LEVEL_ADVANCED));
+        System.out.println("Total Duration: " + courseService.getTotalDurationHours() + " hours");
+        System.out.println("\nBy Level:");
+        for (CourseLevel level : CourseLevel.values()) {
+            System.out.printf("  %s: %d%n", level.getDisplayName(), courseService.countByLevel(level));
+        }
     }
 
     private static void showEnrollmentStatistics() {
         System.out.println("\n--- Enrollment Statistics ---");
         System.out.println("Total Enrollments: " + enrollmentService.getCount());
-        System.out.println("  Active: " + enrollmentService.countByStatus(Enrollment.STATUS_ACTIVE));
-        System.out.println("  Completed: " + enrollmentService.countByStatus(Enrollment.STATUS_COMPLETED));
-        System.out.println("  Cancelled: " + enrollmentService.countByStatus(Enrollment.STATUS_CANCELLED));
+        System.out.println("\nBy Status:");
+        for (EnrollmentStatus status : EnrollmentStatus.values()) {
+            System.out.printf("  %s: %d%n", status.getDisplayName(), enrollmentService.countByStatus(status));
+        }
     }
 
     // ==================== UTILITY METHODS ====================
 
-    /**
-     * Reads an integer from user input.
-     * Returns -1 if input is not a valid integer.
-     */
     private static int readIntInput() {
         try {
             return Integer.parseInt(scanner.nextLine().trim());
