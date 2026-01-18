@@ -1,31 +1,34 @@
 package com.skillforge.service;
 
+import com.skillforge.dao.EnrollmentDao;
+import com.skillforge.dao.EnrollmentDaoImpl;
 import com.skillforge.model.Enrollment;
 import com.skillforge.model.EnrollmentStatus;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
- * Manages enrollment operations using ArrayList.
+ * Manages enrollment operations.
  *
- * Month 2 Improvements:
- * - Replaced arrays with ArrayList
- * - Uses Java Collections Framework
- * - Uses Optional for null-safe returns
- * - Uses Stream API for filtering
- * - Works with EnrollmentStatus enum
+ * Month 3 Improvements:
+ * - Uses DAO pattern for data access
+ * - Database persistence via JDBC
+ * - Service layer focuses on business logic
  */
 public class EnrollmentService {
 
-    private final List<Enrollment> enrollments;
-    private int nextId;
+    private final EnrollmentDao enrollmentDao;
 
     public EnrollmentService() {
-        this.enrollments = new ArrayList<>();
-        this.nextId = 1;
+        this.enrollmentDao = new EnrollmentDaoImpl();
+    }
+
+    /**
+     * Constructor with dependency injection (useful for testing).
+     */
+    public EnrollmentService(EnrollmentDao enrollmentDao) {
+        this.enrollmentDao = enrollmentDao;
     }
 
     /**
@@ -37,46 +40,36 @@ public class EnrollmentService {
             return null;
         }
 
-        Enrollment enrollment = new Enrollment(nextId, userId, courseId);
-        enrollments.add(enrollment);
-        nextId++;
-
-        return enrollment;
+        Enrollment enrollment = new Enrollment(0, userId, courseId);
+        return enrollmentDao.save(enrollment);
     }
 
     /**
      * Checks if a user is actively enrolled in a specific course.
      */
     public boolean isEnrolled(int userId, int courseId) {
-        return enrollments.stream()
-                .anyMatch(e -> e.getUserId() == userId
-                        && e.getCourseId() == courseId
-                        && !e.isCancelled());
+        return enrollmentDao.isEnrolled(userId, courseId);
     }
 
     /**
      * Returns all enrollments as a List.
      */
     public List<Enrollment> getAllEnrollments() {
-        return new ArrayList<>(enrollments);
+        return enrollmentDao.findAll();
     }
 
     /**
      * Returns only active enrollments.
      */
     public List<Enrollment> getActiveEnrollments() {
-        return enrollments.stream()
-                .filter(Enrollment::isActive)
-                .collect(Collectors.toList());
+        return enrollmentDao.findByStatus(EnrollmentStatus.ACTIVE);
     }
 
     /**
      * Finds an enrollment by ID.
      */
     public Optional<Enrollment> findByIdOptional(int id) {
-        return enrollments.stream()
-                .filter(e -> e.getId() == id)
-                .findFirst();
+        return enrollmentDao.findById(id);
     }
 
     /**
@@ -90,45 +83,35 @@ public class EnrollmentService {
      * Finds all enrollments for a specific user.
      */
     public List<Enrollment> findByUserId(int userId) {
-        return enrollments.stream()
-                .filter(e -> e.getUserId() == userId)
-                .collect(Collectors.toList());
+        return enrollmentDao.findByUserId(userId);
     }
 
     /**
      * Finds active enrollments for a specific user.
      */
     public List<Enrollment> findActiveByUserId(int userId) {
-        return enrollments.stream()
-                .filter(e -> e.getUserId() == userId && e.isActive())
-                .collect(Collectors.toList());
+        return enrollmentDao.findActiveByUserId(userId);
     }
 
     /**
      * Finds all enrollments for a specific course.
      */
     public List<Enrollment> findByCourseId(int courseId) {
-        return enrollments.stream()
-                .filter(e -> e.getCourseId() == courseId)
-                .collect(Collectors.toList());
+        return enrollmentDao.findByCourseId(courseId);
     }
 
     /**
      * Finds active enrollments for a specific course.
      */
     public List<Enrollment> findActiveByCourseId(int courseId) {
-        return enrollments.stream()
-                .filter(e -> e.getCourseId() == courseId && e.isActive())
-                .collect(Collectors.toList());
+        return enrollmentDao.findActiveByCourseId(courseId);
     }
 
     /**
      * Finds enrollments by status.
      */
     public List<Enrollment> findByStatus(EnrollmentStatus status) {
-        return enrollments.stream()
-                .filter(e -> e.getStatus() == status)
-                .collect(Collectors.toList());
+        return enrollmentDao.findByStatus(status);
     }
 
     /**
@@ -147,8 +130,15 @@ public class EnrollmentService {
             return false;
         }
 
-        enrollment.setProgressPercent(progressPercent);
-        return true;
+        // Clamp progress between 0 and 100
+        int clampedProgress = Math.max(0, Math.min(100, progressPercent));
+
+        // Check if completing
+        if (clampedProgress == 100 && enrollment.getStatus() == EnrollmentStatus.ACTIVE) {
+            enrollmentDao.updateStatus(enrollmentId, EnrollmentStatus.COMPLETED);
+        }
+
+        return enrollmentDao.updateProgress(enrollmentId, clampedProgress);
     }
 
     /**
@@ -167,24 +157,21 @@ public class EnrollmentService {
             return false; // Already cancelled
         }
 
-        enrollment.cancel();
-        return true;
+        return enrollmentDao.updateStatus(enrollmentId, EnrollmentStatus.CANCELLED);
     }
 
     /**
      * Returns the total number of enrollments.
      */
     public int getCount() {
-        return enrollments.size();
+        return (int) enrollmentDao.count();
     }
 
     /**
      * Counts enrollments by status.
      */
     public long countByStatus(EnrollmentStatus status) {
-        return enrollments.stream()
-                .filter(e -> e.getStatus() == status)
-                .count();
+        return enrollmentDao.countByStatus(status);
     }
 
     /**
@@ -199,8 +186,11 @@ public class EnrollmentService {
      * Gets average progress for a course (active enrollments only).
      */
     public double getAverageProgressForCourse(int courseId) {
-        return enrollments.stream()
-                .filter(e -> e.getCourseId() == courseId && e.isActive())
+        List<Enrollment> activeEnrollments = enrollmentDao.findActiveByCourseId(courseId);
+        if (activeEnrollments.isEmpty()) {
+            return 0.0;
+        }
+        return activeEnrollments.stream()
                 .mapToInt(Enrollment::getProgressPercent)
                 .average()
                 .orElse(0.0);
@@ -210,27 +200,25 @@ public class EnrollmentService {
      * Gets number of completions for a course.
      */
     public long getCompletionCountForCourse(int courseId) {
-        return enrollments.stream()
-                .filter(e -> e.getCourseId() == courseId && e.isCompleted())
+        return enrollmentDao.findByCourseId(courseId).stream()
+                .filter(Enrollment::isCompleted)
                 .count();
     }
 
     /**
-     * Adds an enrollment directly (used when loading from file).
+     * Adds an enrollment directly (used when loading from file - deprecated in Month 3).
+     * For backward compatibility only.
      */
+    @Deprecated
     public void addEnrollmentDirect(Enrollment enrollment) {
-        enrollments.add(enrollment);
-
-        if (enrollment.getId() >= nextId) {
-            nextId = enrollment.getId() + 1;
-        }
+        enrollmentDao.save(enrollment);
     }
 
     /**
      * Clears all enrollments (useful for testing).
+     * Note: This is not implemented for database
      */
     public void clear() {
-        enrollments.clear();
-        nextId = 1;
+        // Not implemented for database persistence
     }
 }

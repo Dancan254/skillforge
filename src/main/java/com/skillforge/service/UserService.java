@@ -1,41 +1,42 @@
 package com.skillforge.service;
 
+import com.skillforge.dao.UserDao;
+import com.skillforge.dao.UserDaoImpl;
 import com.skillforge.model.User;
 import com.skillforge.model.UserRole;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
- * Manages user operations using ArrayList.
+ * Manages user operations.
  *
- * Month 2 Improvements:
- * - Replaced arrays with ArrayList
- * - Uses Java Collections Framework
- * - Uses Optional for null-safe returns
- * - Uses Stream API for filtering
- * - Works with UserRole enum
+ * Month 3 Improvements:
+ * - Uses DAO pattern for data access
+ * - Database persistence via JDBC
+ * - Service layer focuses on business logic
  */
 public class UserService {
 
-    private final List<User> users;
-    private int nextId;
+    private final UserDao userDao;
 
     public UserService() {
-        this.users = new ArrayList<>();
-        this.nextId = 1;
+        this.userDao = new UserDaoImpl();
+    }
+
+    /**
+     * Constructor with dependency injection (useful for testing).
+     */
+    public UserService(UserDao userDao) {
+        this.userDao = userDao;
     }
 
     /**
      * Adds a new user to the system.
      */
     public User addUser(String name, String email, UserRole role) {
-        User newUser = new User(nextId, name, email, role);
-        users.add(newUser);
-        nextId++;
-        return newUser;
+        User newUser = new User(0, name, email, role);
+        return userDao.save(newUser);
     }
 
     /**
@@ -47,10 +48,9 @@ public class UserService {
 
     /**
      * Returns all users as a List.
-     * Returns a copy to prevent external modification.
      */
     public List<User> getAllUsers() {
-        return new ArrayList<>(users);
+        return userDao.findAll();
     }
 
     /**
@@ -58,9 +58,7 @@ public class UserService {
      * Returns Optional to handle not-found case safely.
      */
     public Optional<User> findByIdOptional(int id) {
-        return users.stream()
-                .filter(user -> user.getId() == id)
-                .findFirst();
+        return userDao.findById(id);
     }
 
     /**
@@ -77,9 +75,7 @@ public class UserService {
         if (email == null || email.isBlank()) {
             return Optional.empty();
         }
-        return users.stream()
-                .filter(user -> user.getEmail().equalsIgnoreCase(email.trim()))
-                .findFirst();
+        return userDao.findByEmail(email.trim());
     }
 
     /**
@@ -93,9 +89,7 @@ public class UserService {
      * Finds all users by role.
      */
     public List<User> findByRole(UserRole role) {
-        return users.stream()
-                .filter(user -> user.getRole() == role)
-                .collect(Collectors.toList());
+        return userDao.findByRole(role);
     }
 
     /**
@@ -129,19 +123,14 @@ public class UserService {
             return false;
         }
 
-        User user = userOpt.get();
+        User existingUser = userOpt.get();
 
-        if (name != null && !name.isBlank()) {
-            user.setName(name);
-        }
-        if (email != null && !email.isBlank()) {
-            user.setEmail(email);
-        }
-        if (role != null) {
-            user.setRole(role);
-        }
+        String newName = (name != null && !name.isBlank()) ? name : existingUser.getName();
+        String newEmail = (email != null && !email.isBlank()) ? email : existingUser.getEmail();
+        UserRole newRole = (role != null) ? role : existingUser.getRole();
 
-        return true;
+        User updatedUser = new User(id, newName, newEmail, newRole);
+        return userDao.update(updatedUser);
     }
 
     /**
@@ -156,23 +145,21 @@ public class UserService {
      * Deletes a user by ID.
      */
     public boolean deleteUser(int id) {
-        return users.removeIf(user -> user.getId() == id);
+        return userDao.deleteById(id);
     }
 
     /**
      * Returns the total number of users.
      */
     public int getCount() {
-        return users.size();
+        return (int) userDao.count();
     }
 
     /**
      * Counts users by role.
      */
     public long countByRole(UserRole role) {
-        return users.stream()
-                .filter(user -> user.getRole() == role)
-                .count();
+        return userDao.countByRole(role);
     }
 
     /**
@@ -187,27 +174,24 @@ public class UserService {
      * Checks if email is already taken by another user.
      */
     public boolean isEmailTaken(String email, int excludeUserId) {
-        return users.stream()
-                .anyMatch(user -> user.getEmail().equalsIgnoreCase(email)
-                        && user.getId() != excludeUserId);
+        return userDao.isEmailTaken(email, excludeUserId);
     }
 
     /**
-     * Adds a user directly (used when loading from file).
+     * Adds a user directly (used when loading from file - deprecated in Month 3).
+     * For backward compatibility only.
      */
+    @Deprecated
     public void addUserDirect(User user) {
-        users.add(user);
-
-        if (user.getId() >= nextId) {
-            nextId = user.getId() + 1;
-        }
+        userDao.save(user);
     }
 
     /**
      * Clears all users (useful for testing).
+     * Note: This is not implemented for database - would require DELETE FROM users
      */
     public void clear() {
-        users.clear();
-        nextId = 1;
+        // Not implemented for database persistence
+        // In a real application, you might not want this operation at all
     }
 }

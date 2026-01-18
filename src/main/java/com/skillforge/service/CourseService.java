@@ -1,32 +1,36 @@
 package com.skillforge.service;
 
+import com.skillforge.dao.CourseDao;
+import com.skillforge.dao.CourseDaoImpl;
 import com.skillforge.model.Course;
 import com.skillforge.model.CourseLevel;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Manages course operations using ArrayList.
+ * Manages course operations.
  *
- * Month 2 Improvements:
- * - Replaced arrays with ArrayList
- * - Uses Java Collections Framework
- * - Uses Optional for null-safe returns
- * - Uses Stream API for filtering and sorting
- * - Works with CourseLevel enum
+ * Month 3 Improvements:
+ * - Uses DAO pattern for data access
+ * - Database persistence via JDBC
+ * - Service layer focuses on business logic
  */
 public class CourseService {
 
-    private final List<Course> courses;
-    private int nextId;
+    private final CourseDao courseDao;
 
     public CourseService() {
-        this.courses = new ArrayList<>();
-        this.nextId = 1;
+        this.courseDao = new CourseDaoImpl();
+    }
+
+    /**
+     * Constructor with dependency injection (useful for testing).
+     */
+    public CourseService(CourseDao courseDao) {
+        this.courseDao = courseDao;
     }
 
     /**
@@ -34,10 +38,8 @@ public class CourseService {
      */
     public Course addCourse(String title, String description, int instructorId,
                             CourseLevel level, int durationHours) {
-        Course newCourse = new Course(nextId, title, description, instructorId, level, durationHours);
-        courses.add(newCourse);
-        nextId++;
-        return newCourse;
+        Course newCourse = new Course(0, title, description, instructorId, level, durationHours);
+        return courseDao.save(newCourse);
     }
 
     /**
@@ -52,14 +54,14 @@ public class CourseService {
      * Returns all courses as a List.
      */
     public List<Course> getAllCourses() {
-        return new ArrayList<>(courses);
+        return courseDao.findAll();
     }
 
     /**
      * Returns all courses sorted by title.
      */
     public List<Course> getAllCoursesSortedByTitle() {
-        return courses.stream()
+        return courseDao.findAll().stream()
                 .sorted(Comparator.comparing(Course::getTitle))
                 .collect(Collectors.toList());
     }
@@ -68,7 +70,7 @@ public class CourseService {
      * Returns all courses sorted by level (easiest first).
      */
     public List<Course> getAllCoursesSortedByLevel() {
-        return courses.stream()
+        return courseDao.findAll().stream()
                 .sorted(Comparator.comparing(c -> c.getLevel().getOrder()))
                 .collect(Collectors.toList());
     }
@@ -77,9 +79,7 @@ public class CourseService {
      * Finds a course by ID.
      */
     public Optional<Course> findByIdOptional(int id) {
-        return courses.stream()
-                .filter(course -> course.getId() == id)
-                .findFirst();
+        return courseDao.findById(id);
     }
 
     /**
@@ -96,9 +96,7 @@ public class CourseService {
         if (title == null || title.isBlank()) {
             return Optional.empty();
         }
-        return courses.stream()
-                .filter(course -> course.getTitle().equalsIgnoreCase(title.trim()))
-                .findFirst();
+        return courseDao.findByTitle(title.trim());
     }
 
     /**
@@ -112,18 +110,14 @@ public class CourseService {
      * Finds all courses by instructor ID.
      */
     public List<Course> findByInstructor(int instructorId) {
-        return courses.stream()
-                .filter(course -> course.getInstructorId() == instructorId)
-                .collect(Collectors.toList());
+        return courseDao.findByInstructorId(instructorId);
     }
 
     /**
      * Finds all courses by level.
      */
     public List<Course> findByLevel(CourseLevel level) {
-        return courses.stream()
-                .filter(course -> course.getLevel() == level)
-                .collect(Collectors.toList());
+        return courseDao.findByLevel(level);
     }
 
     /**
@@ -131,7 +125,7 @@ public class CourseService {
      */
     public List<Course> findByLevel(String level) {
         CourseLevel courseLevel = CourseLevel.fromString(level);
-        return courseLevel != null ? findByLevel(courseLevel) : new ArrayList<>();
+        return courseLevel != null ? findByLevel(courseLevel) : List.of();
     }
 
     /**
@@ -145,25 +139,16 @@ public class CourseService {
             return false;
         }
 
-        Course course = courseOpt.get();
+        Course existingCourse = courseOpt.get();
 
-        if (title != null && !title.isBlank()) {
-            course.setTitle(title);
-        }
-        if (description != null && !description.isBlank()) {
-            course.setDescription(description);
-        }
-        if (instructorId != null && instructorId > 0) {
-            course.setInstructorId(instructorId);
-        }
-        if (level != null) {
-            course.setLevel(level);
-        }
-        if (durationHours != null && durationHours > 0) {
-            course.setDurationHours(durationHours);
-        }
+        String newTitle = (title != null && !title.isBlank()) ? title : existingCourse.getTitle();
+        String newDescription = (description != null && !description.isBlank()) ? description : existingCourse.getDescription();
+        int newInstructorId = (instructorId != null && instructorId > 0) ? instructorId : existingCourse.getInstructorId();
+        CourseLevel newLevel = (level != null) ? level : existingCourse.getLevel();
+        int newDurationHours = (durationHours != null && durationHours > 0) ? durationHours : existingCourse.getDurationHours();
 
-        return true;
+        Course updatedCourse = new Course(id, newTitle, newDescription, newInstructorId, newLevel, newDurationHours);
+        return courseDao.update(updatedCourse);
     }
 
     /**
@@ -179,23 +164,21 @@ public class CourseService {
      * Deletes a course by ID.
      */
     public boolean deleteCourse(int id) {
-        return courses.removeIf(course -> course.getId() == id);
+        return courseDao.deleteById(id);
     }
 
     /**
      * Returns the total number of courses.
      */
     public int getCount() {
-        return courses.size();
+        return (int) courseDao.count();
     }
 
     /**
      * Counts courses by level.
      */
     public long countByLevel(CourseLevel level) {
-        return courses.stream()
-                .filter(course -> course.getLevel() == level)
-                .count();
+        return courseDao.countByLevel(level);
     }
 
     /**
@@ -210,36 +193,30 @@ public class CourseService {
      * Gets total duration of all courses.
      */
     public int getTotalDurationHours() {
-        return courses.stream()
-                .mapToInt(Course::getDurationHours)
-                .sum();
+        return courseDao.getTotalDurationHours();
     }
 
     /**
      * Checks if title is already taken by another course.
      */
     public boolean isTitleTaken(String title, int excludeCourseId) {
-        return courses.stream()
-                .anyMatch(course -> course.getTitle().equalsIgnoreCase(title)
-                        && course.getId() != excludeCourseId);
+        return courseDao.isTitleTaken(title, excludeCourseId);
     }
 
     /**
-     * Adds a course directly (used when loading from file).
+     * Adds a course directly (used when loading from file - deprecated in Month 3).
+     * For backward compatibility only.
      */
+    @Deprecated
     public void addCourseDirect(Course course) {
-        courses.add(course);
-
-        if (course.getId() >= nextId) {
-            nextId = course.getId() + 1;
-        }
+        courseDao.save(course);
     }
 
     /**
      * Clears all courses (useful for testing).
+     * Note: This is not implemented for database
      */
     public void clear() {
-        courses.clear();
-        nextId = 1;
+        // Not implemented for database persistence
     }
 }

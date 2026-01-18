@@ -1,9 +1,9 @@
 package com.skillforge;
 
+import com.skillforge.db.DatabaseConfig;
 import com.skillforge.model.*;
 import com.skillforge.service.CourseService;
 import com.skillforge.service.EnrollmentService;
-import com.skillforge.service.FileService;
 import com.skillforge.service.UserService;
 
 import java.util.List;
@@ -11,12 +11,13 @@ import java.util.Scanner;
 
 /**
  * SkillForge - Learning & Course Management System
- * Month 2: OOP Improvements
+ * Month 3: Database Persistence with JDBC
  *
- * Changes from Month 1:
- * - Uses enums (UserRole, CourseLevel, EnrollmentStatus) instead of String constants
- * - Works with List instead of arrays
- * - Cleaner code with better separation of concerns
+ * Changes from Month 2:
+ * - Uses H2 embedded database for data persistence
+ * - Data is automatically persisted via DAO layer
+ * - No more manual file save/load operations
+ * - Database is initialized automatically on startup
  */
 public class Main {
 
@@ -24,7 +25,6 @@ public class Main {
     private static final UserService userService = new UserService();
     private static final CourseService courseService = new CourseService();
     private static final EnrollmentService enrollmentService = new EnrollmentService();
-    private static final FileService fileService = new FileService();
 
     public static void main(String[] args) {
         System.out.println("===========================================");
@@ -32,7 +32,13 @@ public class Main {
         System.out.println("   Learning & Course Management System");
         System.out.println("===========================================");
 
-        fileService.loadAll(userService, courseService, enrollmentService);
+        // Initialize the database
+        initializeDatabase();
+
+        // Add shutdown hook to properly close database connection
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            DatabaseConfig.getInstance().closeConnection();
+        }));
 
         boolean running = true;
 
@@ -45,10 +51,8 @@ public class Main {
                 case 2 -> manageCourses();
                 case 3 -> manageEnrollments();
                 case 4 -> viewReports();
-                case 5 -> saveData();
                 case 0 -> {
                     running = false;
-                    saveDataOnExit();
                     System.out.println("\nThank you for using SkillForge. Goodbye!");
                 }
                 default -> System.out.println("\nInvalid option. Please try again.");
@@ -58,33 +62,25 @@ public class Main {
         scanner.close();
     }
 
+    private static void initializeDatabase() {
+        try {
+            System.out.println("\nInitializing database...");
+            DatabaseConfig.getInstance().initializeIfNeeded();
+            System.out.println("Database ready!");
+        } catch (Exception e) {
+            System.err.println("Failed to initialize database: " + e.getMessage());
+            System.err.println("The application may not function correctly.");
+        }
+    }
+
     private static void displayMainMenu() {
         System.out.println("\n--- Main Menu ---");
         System.out.println("1. Manage Users");
         System.out.println("2. Manage Courses");
         System.out.println("3. Manage Enrollments");
         System.out.println("4. View Reports");
-        System.out.println("5. Save Data");
         System.out.println("0. Exit");
         System.out.print("\nEnter your choice: ");
-    }
-
-    private static void saveData() {
-        System.out.println("\nSaving data...");
-        boolean success = fileService.saveAll(userService, courseService, enrollmentService);
-        if (success) {
-            System.out.println("Data saved successfully!");
-        } else {
-            System.out.println("Some data could not be saved. Check error messages above.");
-        }
-    }
-
-    private static void saveDataOnExit() {
-        System.out.print("\nSave data before exiting? (yes/no): ");
-        String response = scanner.nextLine().trim().toLowerCase();
-        if (response.equals("yes") || response.equals("y")) {
-            saveData();
-        }
     }
 
     // ==================== USER MANAGEMENT ====================
@@ -147,7 +143,7 @@ public class Main {
             User newUser = userService.addUser(name, email, role);
             System.out.println("\nUser added successfully!");
             System.out.println(newUser);
-        } catch (IllegalArgumentException e) {
+        } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
@@ -261,7 +257,7 @@ public class Main {
             } else {
                 System.out.println("Failed to update user.");
             }
-        } catch (IllegalArgumentException e) {
+        } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
@@ -379,7 +375,7 @@ public class Main {
             Course newCourse = courseService.addCourse(title, description, instructorId, level, durationHours);
             System.out.println("\nCourse added successfully!");
             System.out.println(newCourse);
-        } catch (IllegalArgumentException e) {
+        } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
@@ -504,7 +500,7 @@ public class Main {
             } else {
                 System.out.println("Failed to update course.");
             }
-        } catch (IllegalArgumentException e) {
+        } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
